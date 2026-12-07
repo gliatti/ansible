@@ -1,0 +1,125 @@
+---
+# Construit un secondaire en streaming à partir du primaire avec
+# pg_basebackup. L'instance doit déjà être installée (install_manager) ; son
+# PGDATA est remplacé par une copie du primaire.
+# python3-psycopg2 pour la vérification finale.
+- name: "Prérequis postgresql"
+  ansible.builtin.import_tasks: prerequisites.yml
+
+- name: "Vérification des variables du secondaire"
+  ansible.builtin.assert:
+    that:
+      - postgresql_standby_primary_host | length > 0
+      - postgresql_standby_password | length > 0
+    fail_msg: "postgresql_standby_primary_host et postgresql_standby_password sont obligatoires"
+    quiet: true
+
+- name: "Entrée .pgpass de l'utilisateur de réplication"
+  ansible.builtin.lineinfile:
+    path: "{{ postgresql_home_directory }}/.pgpass"
+    regexp: "^{{ postgresql_standby_primary_host | regex_escape }}:{{ postgresql_standby_primary_port }}:replication:{{ postgresql_standby_user }}:"
+    line: >-
+      {{ postgresql_standby_primary_host }}:{{ postgresql_standby_primary_port }}:replication:{{
+      postgresql_standby_user }}:{{ postgresql_standby_password }}
+    create: true
+    owner: "{{ postgresql_sys_user }}"
+    group: "{{ postgresql_sys_group }}"
+    mode: "0600"
+  no_log: true
+
+- name: "Le PGDATA est-il initialisé ?"
+  ansible.builtin.stat:
+    path: "{{ postgresql_pgdata_main_directory }}/PG_VERSION"
+  register: postgresql_standby_pg_version
+
+- name: "L'instance est-elle déjà un secondaire ?"
+  ansible.builtin.stat:
+    path: "{{ postgresql_pgdata_main_directory }}/standby.signal"
+  register: postgresql_standby_signal
+
+- name: "Construction du secondaire"
+  when: not postgresql_standby_signal.stat.exists
+  block:
+    # Garde-fou : sans standby.signal, rien ne distingue un PGDATA tout
+    # juste initialisé d'un primaire en service.
+    - name: "Refus d'écraser un PGDATA existant sans accord explicite"
+      ansible.builtin.assert:
+        that: not postgresql_standby_pg_version.stat.exists or (postgresql_standby_overwrite | bool)
+        fail_msg: >-
+          {{ postgresql_pgdata_main_directory }} contient déjà une instance qui
+          n'est pas un secondaire. Passer postgresql_standby_overwrite=true
+          pour la remplacer par une copie du primaire.
+        quiet: true
+
+    - name: "Arrêt de l'instance"
+      ansible.builtin.service:
+        name: "{{ postgresql_service_name }}"
+        state: "stopped"
+
+    - name: "Suppression du PGDATA et des WAL"
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - "{{ postgresql_pgdata_main_directory }}"
+        - "{{ postgresql_wal_main_directory }}"
+
+    - name: "Répertoires PGDATA et WAL vides"
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: "{{ postgresql_sys_user }}"
+        group: "{{ postgresql_sys_group }}"
+        mode: "0700"
+      loop:
+        - "{{ postgresql_pgdata_main_directory }}"
+        - "{{ postgresql_wal_main_directory }}"
+
+    - name: "Copie du primaire avec pg_basebackup"
+      ansible.builtin.command: >-
+        {{ postgresql_path_bin }}/pg_basebackup
+        --host={{ postgresql_standby_primary_host }}
+        --port={{ postgresql_standby_primary_port }}
+        --username={{ postgresql_standby_user }}
+        --pgdata={{ postgresql_pgdata_main_directory }}
+        --waldir={{ postgresql_wal_main_directory }}
+        --wal-method=stream
+        --checkpoint=fast
+        --write-recovery-conf
+        --no-password
+        {{ '--slot=' ~ postgresql_standby_slot_name if postgresql_standby_slot_name else '' }}
+      changed_when: true
+      become: true
+      become_user: "{{ postgresql_sys_user }}"
+      vars:
+        ansible_ssh_pipelining: "true"
+
+    # pg_basebackup ne copie pas les liens symboliques ($PGDATA/backups).
+    - name: "Arborescence et liens du secondaire"
+      ansible.builtin.import_tasks: layout.yml
+
+    # Sur RedHat, postgresql.conf vit dans le PGDATA et vient d'être copié
+    # du primaire, listen_addresses compris.
+    - name: "Configuration propre au secondaire"
+      ansible.builtin.import_tasks: conf_manager.yml
+
+    - name: "Démarrage du secondaire"
+      ansible.builtin.service:
+        name: "{{ postgresql_service_name }}"
+        state: "restarted"
+        enabled: true
+
+- name: "Le secondaire est en récupération"
+  community.postgresql.postgresql_query:
+    db: "{{ postgresql_system_database }}"
+    port: "{{ postgresql_port_number }}"
+    query: "SELECT pg_is_in_recovery() AS in_recovery"
+    login_user: "{{ postgresql_default_owner }}"
+  register: postgresql_standby_recovery
+  until: postgresql_standby_recovery.query_result[0].in_recovery | default(false)
+  retries: 10
+  delay: 3
+  become: true
+  become_user: "{{ postgresql_default_owner }}"
+  vars:
+    ansible_ssh_pipelining: "true"

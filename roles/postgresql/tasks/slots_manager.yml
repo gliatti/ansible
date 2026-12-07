@@ -1,0 +1,17 @@
+---
+- name: "Postgresql: Managing replication slots"
+  community.postgresql.postgresql_slot:
+    db: "{{ postgresql_system_database }}"
+    name: "{{ item.name }}"
+    slot_type: "{{ item.type | default('physical') }}"
+    immediately_reserve: "{{ item.immediately_reserve | default(false) }}"
+    port: "{{ item.port | default(postgresql_port_number) }}"
+    state: "{{ item.state | default('present') }}"
+    login_user: "{{ postgresql_default_owner }}"
+    login_password: "{{ vault_postgresql_password | default(omit) }}"
+  loop: "{{ postgresql_replication_slots }}"
+  when: postgresql_replication_slots is defined
+  become: true
+  become_user: "{{ postgresql_default_owner }}"
+  vars:
+    ansible_ssh_pipelining: "true"

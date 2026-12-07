@@ -22,6 +22,10 @@
   ansible.builtin.import_tasks: extensions_manager.yml
   when: postgresql_databases is defined
 
+- name: Manage postgresql replication slots
+  ansible.builtin.import_tasks: slots_manager.yml
+  when: postgresql_replication_slots is defined
+
 - name: Manage postgresql privileges
   ansible.builtin.import_tasks: privileges_manager.yml
   when: postgresql_privileges is defined
