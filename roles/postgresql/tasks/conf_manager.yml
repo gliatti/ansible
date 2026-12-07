@@ -27,7 +27,13 @@
     regexp: "^#?{{ current_postgresql_global_config_option.option }}.+$"
     line: "{{ current_postgresql_global_config_option.option }} = {{ current_postgresql_global_config_option.value }}"
     state: "{{ current_postgresql_global_config_option.state | default('present') }}"
-  loop: "{{ postgresql_global_config_options }}"
+  # Une option de postgresql_extra_config_options remplace celle du même nom
+  # dans postgresql_global_config_options.
+  loop: >-
+    {{ (postgresql_global_config_options
+        | rejectattr('option', 'in', postgresql_extra_config_options | map(attribute='option') | list)
+        | list)
+       + postgresql_extra_config_options }}
   loop_control:
     loop_var: current_postgresql_global_config_option
   notify: "Restart postgresql"

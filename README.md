@@ -138,7 +138,8 @@ Les playbooks vivent dans `playbooks/`. Ceux dont l'entrée « Cible » indique
 | `postgresql_install.yml` | Installe et initialise le cluster PostgreSQL. | `database` |
 | `deploy_postgresql_conf.yml` | Déploie `postgresql.conf`. | `database` |
 | `deploy_postgresql_hba.yml` | Déploie `pg_hba.conf`. | `database` |
-| `deploy_databases.yml` | Crée bases, rôles et privilèges. | `database` |
+| `deploy_databases.yml` | Crée bases, rôles, slots de réplication et privilèges. | `database` |
+| `postgresql_standby.yml` | Construit un secondaire en streaming (`pg_basebackup`) à partir du primaire. | `target_hosts` |
 | `deploy_sauvegarde_bdd.yml` | Déploie les scripts de sauvegarde des bases. | `target_hosts` |
 
 ### Barman

@@ -18,6 +18,8 @@ Tasks are extracted in several files, included in `tasks/main.yml`
 * `prerequisites.yml`: Manage the prerequisites for postgresql
 * `privileges_manager.yml`: Manage roles privileges
 * `roles_manager.yml`: Manage users
+* `slots_manager.yml`: Manage replication slots using the `postgresql_replication_slots` var
+* `standby_manager.yml`: Rebuild an installed instance as a streaming standby of `postgresql_standby_primary_host` (`pg_basebackup`)
 
 ## Available variables
 * `postgresql_repository_signing_key_url`: The signing key URL
@@ -40,6 +42,7 @@ Tasks are extracted in several files, included in `tasks/main.yml`
 * `postgresql_global_config_options`: List of all postgresql parameters to modify
   * `option`: The name of the option
   * `value`: The value of the option
+* `postgresql_extra_config_options`: Parameters added to `postgresql_global_config_options`, or overriding the one with the same name
 * `postgresql_locale`: The locale
 * `postgresql_port_number`: The port number
 * `postgresql_system_database`: The name of the system database
@@ -74,3 +77,14 @@ Tasks are extracted in several files, included in `tasks/main.yml`
     * `user`: The groups or users
     * `address`: The client address
     * `auth_method`: The authentication method
+* `postgresql_replication_slots`: List of replication slots
+  * `name`: The slot's name
+  * `type`: `physical` (default) or `logical`
+  * `immediately_reserve`: Reserve WAL as soon as the slot is created (default: false)
+  * `state`: The state of the slot (default: present)
+* `postgresql_standby_primary_host`: Primary the standby is built from (required by `standby_manager.yml`)
+* `postgresql_standby_primary_port`: Port of the primary (default: `postgresql_port_number`)
+* `postgresql_standby_user`: Replication role on the primary (default: `replication`)
+* `postgresql_standby_password`: Its password, written to the `.pgpass` of the postgres user (required)
+* `postgresql_standby_slot_name`: Physical slot used by the standby, created beforehand on the primary (default: none)
+* `postgresql_standby_overwrite`: Allow replacing an already initialized PGDATA (default: false)

@@ -137,6 +137,12 @@ postgresql_global_config_options:
   - option: "max_wal_senders"
     value: "1"
 
+# Options ajoutées à postgresql_global_config_options, ou qui en remplacent
+# une sans avoir à recopier toute la liste.
+postgresql_extra_config_options: []
+  # - option: "max_wal_senders"
+  #  value: "10"
+
 postgresql_prerequisites_packages:
   - "libpq-dev"
   - "python3-psycopg2"
@@ -176,6 +182,29 @@ postgresql_roles: []
   # - name: "group_name"
   #  role_attr_flags: "user_role_attr_flags"
   #  state: "user_state"
+
+postgresql_replication_slots: []
+  # - name: "slot_name"
+  #  type: "physical"
+  #  immediately_reserve: false
+  #  state: "present"
+
+#################
+## Secondaire  ##
+#################
+# Utilisées par standby_manager (playbook postgresql_standby.yml).
+# Côté primaire, prévoir : un rôle REPLICATION (postgresql_roles), une entrée
+# "replication" dans pg_hba (postgresql_hba_entries), le slot éventuel
+# (postgresql_replication_slots) et max_wal_senders >= 2
+# (postgresql_extra_config_options), pg_basebackup ouvrant deux connexions.
+postgresql_standby_primary_host: ""
+postgresql_standby_primary_port: "{{ postgresql_port_number }}"
+postgresql_standby_user: "replication"
+postgresql_standby_password: ""
+# Slot physique déjà créé sur le primaire ; vide = pas de slot.
+postgresql_standby_slot_name: ""
+# À passer à true pour remplacer un PGDATA déjà initialisé.
+postgresql_standby_overwrite: false
 
 postgresql_privileges: []
   ## \c <database_name>
